@@ -37,7 +37,7 @@ test('installer registers the panel through the running SSH account socket', asy
   }));
   const run = () => promisify(execFile)(process.execPath,['plugins/remote-monitor/refresh-panel.cjs',sock,catalog],{timeout:5000});
   await run();
-  assert.deepEqual(methods,['initialize','initialized','plugin/install']);
+  assert.deepEqual(methods,['initialize','initialized','plugin/install','config/mcpServer/reload']);
   decline = true;
   await assert.rejects(run(),{code:1});
 });

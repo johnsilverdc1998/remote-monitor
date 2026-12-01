@@ -57,6 +57,14 @@ a.main(sys.argv[1:])
   const result = await client.callTool({name:'open_monitor',arguments:{}});
   assert.deepEqual(result._meta.hosts,['denied','noisy','sample','stalled','unknown']);
   const resource = await client.readResource({uri:entry._meta.ui.resourceUri});
+  assert.equal(entry._meta.ui.resourceUri,'ui://remote-monitor/dashboard.html');
+  for (const legacy of ['c4647a5712baa564','9b2418cb594dc197']) {
+    const oldUri = 'ui://remote-monitor/dashboard-'+legacy+'.html';
+    const old = await client.readResource({uri:oldUri});
+    assert.equal(old.contents[0].uri,oldUri);
+    assert.equal(old.contents[0].text,resource.contents[0].text);
+  }
+  await assert.rejects(client.readResource({uri:'ui://remote-monitor/dashboard-missing.html'}));
   assert.equal(resource.contents[0].mimeType,'text/html;profile=mcp-app');
   assert.match(resource.contents[0].text,/Remote Monitor/);
   assert.equal(resource.contents[0]._meta.ui.prefersBorder,false);

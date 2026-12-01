@@ -47,11 +47,14 @@ def verify(cli):
             locations = {e["type"] for e in meta.get("openai/ui", {}).get("entrypoints", [])}
             if tool.get("title") != "Remote Monitor" or "thread" not in locations or tool["inputSchema"].get("required"):
                 raise ValueError("Desktop did not discover the Remote Monitor panel entry. Refresh the installed copy.")
-            resource = call(index, "mcpServer/resource/read", {"server":row["name"],"uri":meta["ui"]["resourceUri"]})
+            thread = call(index, "thread/start", {"ephemeral":True})["thread"]["id"]
+            # Desktop discovers the tool on the host, then reads its widget through the conversation.
+            resource = call(index+1, "mcpServer/resource/read",
+                            {"threadId":thread,"server":row["name"],"uri":meta["ui"]["resourceUri"]})
             if not any('<html lang="en">' in c.get("text","") and c.get("mimeType") == "text/html;profile=mcp-app"
                        for c in resource.get("contents", [])):
                 raise ValueError("Desktop could not load the English dashboard resource.")
-            print("Desktop discovered the Remote Monitor thread entry and loaded its English dashboard.")
+            print("Desktop discovered the panel on the host and loaded its English dashboard through a conversation.")
         finally:
             server.terminate()
             try:

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import {readHistory} from './history.mjs';
 import path from 'node:path';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
@@ -15,7 +15,7 @@ import { currentHostKey, currentHostMonitor } from './current-host.mjs';
 
 const onSshHost = process.argv.includes('--current-host');
 const targetSchema = onSshHost ? {} : {host:z.string().regex(safeAlias)};
-const uri = DASHBOARD_RESOURCE_URI;
+const uri = 'ui://remote-monitor/dashboard.html';
 const annotations = {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false};
 const text = message => [{type: 'text', text: message}];
 const failure = error => ({isError: true, content: text(error.message)});
@@ -84,9 +84,17 @@ server.registerTool('host_history', {
   } catch (error) { return failure(error); }
 });
 
-registerAppResource(server, 'Remote Monitor', uri, {}, async () => ({
-  contents: [{uri, mimeType: RESOURCE_MIME_TYPE, text: asset('dashboard.html'),
-    _meta: {ui: {prefersBorder: false, csp: {connectDomains: [], resourceDomains: []}},
-      'openai/ui': {availableDisplayModes: ['inline','fullscreen']}}}]
-}));
+// Desktop discovers the URI at host scope and reads it on the thread's own MCP connection.
+const dashboardHtml = asset('dashboard.html');
+function readDashboard(requested) {
+  return {contents:[{uri:requested.href, mimeType:RESOURCE_MIME_TYPE, text:dashboardHtml,
+    _meta:{ui:{prefersBorder:false,csp:{connectDomains:[],resourceDomains:[]}},
+      'openai/ui':{availableDisplayModes:['inline','fullscreen']}}}]};
+}
+registerAppResource(server, 'Remote Monitor', uri, {}, readDashboard);
+const previousDashboards = new ResourceTemplate('ui://remote-monitor/dashboard-{revision}.html',{list:undefined});
+server.registerResource('Previous dashboard links',previousDashboards,{mimeType:RESOURCE_MIME_TYPE},(requested,params) => {
+  if (!/^[a-f0-9]{16}$/.test(params.revision)) throw Error('Unknown dashboard revision.');
+  return readDashboard(requested);
+});
 server.connect(new StdioServerTransport()).catch(() => { process.exitCode = 1; });

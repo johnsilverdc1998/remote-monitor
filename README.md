@@ -83,7 +83,7 @@ Connections use batch mode and strict host key checking. The plugin disables key
 
 ## Development
 
-Before the first release, both the plugin and npm package use version 1.0.0. The dashboard resource URI includes a build-content hash. Run the build and tests on Linux with Chrome or Chromium available. Set CHROME_BIN to select a browser executable.
+Before the first release, both the plugin and npm package use version 1.0.0. The panel uses the same dashboard URI across updates. Earlier dashboard links remain readable. The SSH plugin's launch arguments identify the installed build so the app server can refresh its connection. Run the build and tests on Linux with Chrome or Chromium available. Set CHROME_BIN to select a browser executable.
 
 ```sh
 npm ci

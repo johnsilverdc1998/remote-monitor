@@ -29,6 +29,7 @@ async function refresh(socketPath, marketplacePath) {
         capabilities:{experimentalApi:true}});
       socket.send(JSON.stringify({method:'initialized',params:{}}));
       await request(2,'plugin/install',{pluginName:'remote-monitor',marketplacePath});
+      await request(3,'config/mcpServer/reload');
     } finally {
       await messages.return();
     }

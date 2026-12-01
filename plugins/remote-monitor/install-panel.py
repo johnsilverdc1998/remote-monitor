@@ -1,5 +1,6 @@
 """Install the SSH conversation panel under the current remote account."""
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -35,7 +36,12 @@ def install():
                 shutil.copyfile(src/name, package/name)
             shutil.copytree(src/"assets", package/"assets")
             shutil.copytree(src/".codex-plugin", package/".codex-plugin")
-            mcp = {"mcpServers":{PLUGIN:{"command":node, "args":["./server.cjs","--current-host"], "cwd":"."}}}
+            # Codex can reuse an existing stdio process when its launch settings match.
+            digest = hashlib.sha256()
+            for name in ("server.cjs","dashboard.html","agent.py","ensure-collector.py","setup-archive.sh"):
+                digest.update(hashlib.sha256((package/name).read_bytes()).digest())
+            args = ["./server.cjs","--current-host","--build="+digest.hexdigest()[:16]]
+            mcp = {"mcpServers":{PLUGIN:{"command":node, "args":args, "cwd":"."}}}
             (package/".mcp.json").write_text(json.dumps(mcp,indent=2)+"\n")
             catalog = stage/".agents/plugins/marketplace.json"
             catalog.parent.mkdir(parents=True)

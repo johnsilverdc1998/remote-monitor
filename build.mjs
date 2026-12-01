@@ -1,5 +1,4 @@
 import { build } from 'esbuild';
-import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 const dest = 'plugins/remote-monitor';
@@ -16,10 +15,8 @@ const template = await readFile('ui/template.html', 'utf8');
 const html = template.replace('/* BUNDLE */',
   () => client.outputFiles[0].text.replace(/<\/script/gi, '<\\/script'));
 await writeFile(dest+'/dashboard.html', html);
-const dashboardHash = createHash('sha256').update(html).digest('hex').slice(0,16);
 const server = await build({...options, entryPoints:['src/server.mjs'], outfile:dest+'/server.cjs',
-  platform:'node', target:'node22', format:'cjs',
-  define:{DASHBOARD_RESOURCE_URI:JSON.stringify('ui://remote-monitor/dashboard-'+dashboardHash+'.html')}});
+  platform:'node', target:'node22', format:'cjs'});
 
 const manager = await build({...options, entryPoints:['src/manage.mjs'], outfile:dest+'/manage.cjs',
   platform:'node', target:'node22', format:'cjs'});
