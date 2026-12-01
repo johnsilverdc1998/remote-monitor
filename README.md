@@ -6,7 +6,7 @@ Open a saved SSH host in ChatGPT Desktop to see CPU, memory, swap, filesystem us
 
 ## Open the panel
 
-Open the **SSH project conversation** in ChatGPT Desktop. In its right panel, select **+ → Remote Monitor**. The title shows the remote machine's hostname and the charts open on its last hour. Use **Settings → Time range** to change the view. The panel reads the machine that runs the conversation through the existing SSH connection. [SSH projects](https://learn.chatgpt.com/docs/remote-connections#connect-to-an-ssh-host) · [Plugin extensions](https://developers.openai.com/plugins/build/extensions)
+Open the **SSH project conversation** in ChatGPT Desktop. In its right panel, select **+ → Remote Monitor**. Opening the panel checks the collector on that machine, installs it on first use and starts its timer if needed. The title shows the remote machine's hostname and the charts open on its last hour. Use **Settings → Time range** to change the view. The panel reads the machine that runs the conversation through the existing SSH connection. [SSH projects](https://learn.chatgpt.com/docs/remote-connections#connect-to-an-ssh-host) · [Plugin extensions](https://developers.openai.com/plugins/build/extensions)
 
 ## Install for an SSH project
 
@@ -18,7 +18,7 @@ cd remote-monitor
 node plugins/remote-monitor/manage.cjs install-panel my-server
 ```
 
-The command installs the panel in the remote account's plugin catalog without sudo. When the remote app server is running, the installer refreshes its open conversations through the account's Unix socket. Reopen the right panel's **+** menu to see the entry. If the installer reports that a new conversation is needed, open one in the same SSH project. Enable the remote archive below to populate the historical views. Live and history queries run directly on the remote host.
+The command installs the panel in the remote account's plugin catalog without sudo. When the remote app server is running, the installer refreshes its open conversations through the account's Unix socket. Reopen the right panel's **+** menu to see the entry. If the installer reports that a new conversation is needed, open one in the same SSH project. Live and history queries run directly on the remote host.
 
 ## Optional installation for local conversations
 
@@ -30,17 +30,23 @@ codex plugin add remote-monitor@local-ssh-tools
 codex plugin list --marketplace local-ssh-tools --json
 ```
 
-In a local Work or Codex conversation, open the right panel's **+** menu, select **Remote Monitor**, then choose a saved SSH alias in **Settings → Host**. To refresh this installation after a build, repeat the second command. To remove it, run `codex plugin remove remote-monitor@local-ssh-tools`. [Local marketplaces](https://developers.openai.com/plugins/build/plugins) · [Desktop MCP servers](https://developers.openai.com/plugins/deploy/desktop-only)
+In a local Work or Codex conversation, open the right panel's **+** menu, select **Remote Monitor**, then choose a saved SSH alias in **Settings → Host**. Choosing the host triggers collector setup for that machine. To refresh this installation after a build, repeat the second command. To remove it, run `codex plugin remove remote-monitor@local-ssh-tools`. [Local marketplaces](https://developers.openai.com/plugins/build/plugins) · [Desktop MCP servers](https://developers.openai.com/plugins/deploy/desktop-only)
 
-## Set up remote archiving
+## Automatic remote archiving
 
-Replace `my-server` with a saved SSH alias. Each target needs systemd, Linux procfs and Python 3.8 or later with sqlite3 at `/usr/bin/python3`. Installing the system service requires root or noninteractive sudo. Dashboard queries use the original SSH account and read the archive without elevation.
+The dashboard checks the collector once when it opens on a host. A healthy timer keeps its schedule and existing history. A first installation records a sample immediately. Subsequent samples run every minute, even with Desktop closed. Each host needs Linux with systemd and Python 3 with SQLite at `/usr/bin/python3`. CPU and network rates appear after two consecutive samples.
+
+On an existing system installation the panel uses `remote-monitor-archive.timer` and its private database at `/var/lib/remote-monitor-archive/history.sqlite3`. Starting a stopped system timer requires permission through systemd or noninteractive sudo. Root installs use the same system timer.
+
+On a new host the panel installs a timer for the SSH account. The agent and private database live in `~/.local/share/remote-monitor/collector/`. The installer enables lingering for that user so the user manager starts at boot and stays active after the last SSH connection closes. If host policy prevents a persistent user timer, the installer can use an authorized system installation instead. A setup error appears in the panel with a **Retry** button. Live metrics and previously recorded history remain available when the SSH account can read them. [systemd timers](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) · [User lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html)
+
+For administrative provisioning or an explicit update, run this command with the same SSH alias. It refreshes an existing user collector or provisions the system service using root or noninteractive sudo.
 
 ```sh
 node plugins/remote-monitor/manage.cjs install my-server
 ```
 
-The system timer `remote-monitor-archive.timer` starts at boot. Each run stores the sample and prunes expired data in one SQLite transaction. The database lives at `/var/lib/remote-monitor-archive/history.sqlite3` with mode 0600 inside a 0700 directory. An ordinary SSH account owns its service. Root installations use a systemd dynamic user. To stop collection, run `sudo systemctl disable --now remote-monitor-archive.timer` on the target. [systemd timers](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
+To pause until the next panel open, run `systemctl --user disable --now remote-monitor-archive.timer` for a user timer or `sudo systemctl disable --now remote-monitor-archive.timer` for a system timer.
 
 ### Migrate an older installation
 

@@ -9,8 +9,9 @@ const archive = z.object({configured:z.boolean(), end:number.int(), step:number.
 
 export async function readHistory(host, configFile, hours) {
   if (![1,24,168].includes(hours)) throw new Error('Invalid history range.');
-  const file = '/usr/local/lib/remote-monitor-archive/agent.py';
-  const program = `if [ -f ${file} ]; then exec /usr/bin/python3 -I ${file} read ${hours}; fi
+  const program = `agent=/usr/local/lib/remote-monitor-archive/agent.py
+[ -f "$agent" ] || agent="$HOME/.local/share/remote-monitor/collector/agent.py"
+if [ -f "$agent" ]; then exec /usr/bin/python3 -I "$agent" read ${hours}; fi
 echo unconfigured
 `;
   const raw = await runSSH(host, configFile, program, {timeout:15_000, maxBuffer:4*1024*1024});

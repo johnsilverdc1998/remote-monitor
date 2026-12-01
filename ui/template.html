@@ -49,7 +49,8 @@ button:focus-visible, select:focus-visible { outline: 1px solid #ffa560; outline
 .fields select, .setting-actions button { min-width: 0; min-height: 32px; border: 1px solid var(--edge); padding: 3px 8px; font-size: 13px; }
 .setting-actions, .settings-meta { flex-wrap: wrap; }
 .settings-meta { margin-top: 8px; color: var(--muted); font-size: 12px; }
-#notice { color: var(--ink); font-size: 12px; margin-bottom: 6px; }
+#notice, #collector-notice { color: var(--ink); font-size: 12px; margin-bottom: 6px; }
+#collector-retry { border: 0; padding: 0 4px; text-decoration: underline; color: var(--ink); font-size: inherit; }
 #charts {
   flex: 1 0 auto; display: grid; min-height: 365px;
   grid-template-columns: repeat(2,minmax(0,1fr));
@@ -117,6 +118,7 @@ canvas:focus-visible { outline: 1px solid var(--edge); }
     </div>
     <div class="settings-meta"><span id="status" role="status">Connecting</span><span id="interval">Archived every minute</span><span id="updated"></span></div>
   </section>
+  <p id="collector-notice" hidden><span id="collector-message" role="status"></span> <button id="collector-retry" hidden>Retry</button></p>
   <p id="notice" role="status" hidden></p>
   <div id="charts" hidden>
     <section class="network">

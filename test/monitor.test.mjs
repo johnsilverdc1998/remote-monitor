@@ -81,3 +81,20 @@ test('failed connections are throttled too',async t => {
   await assert.rejects(monitor.sample('a'),/offline/);
   assert.equal(calls,1);
 });
+
+test('concurrent collector setup is shared and a reopened panel rechecks immediately', async () => {
+  let calls = 0;
+  let release;
+  const monitor = createMonitor({listHosts:async()=>['selected'],ensureCollector:async()=>{
+    calls++;
+    if (calls===1) await new Promise(resolve=>{release=resolve;});
+    return {state:'running'};
+  }});
+  const first = monitor.ensure('selected'), second = monitor.ensure('selected');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls,1);
+  release();
+  await Promise.all([first,second]);
+  await monitor.ensure('selected');
+  assert.equal(calls,2);
+});

@@ -1,6 +1,7 @@
 import {execFile} from 'node:child_process';
 import path from 'node:path';
 import {promisify} from 'node:util';
+import {ensureCurrentHost} from './archive-setup.mjs';
 import {createMonitor} from './collector.mjs';
 import {parseHistory} from './history.mjs';
 import {parseSample} from './metrics.mjs';
@@ -12,6 +13,7 @@ const exec = promisify(execFile);
 
 export function currentHostMonitor(pluginDir) {
   return createMonitor({
+    ensureCollector: () => ensureCurrentHost(pluginDir),
     listHosts: async () => [currentHostKey],
     collect: async () => {
       let output;

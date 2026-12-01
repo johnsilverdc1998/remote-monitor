@@ -228,7 +228,41 @@ function showHistory(data) {
   const details = [full && ('All metrics: '+full+' min'),partial && ('Some metrics: '+partial+' min')].filter(Boolean);
   notice(details.length ? 'Dashed areas mark missing data · '+details.join(', ') : '');
 }
+let collectorSetup;
+function startCollector() {
+  if (collectorSetup) return collectorSetup.promise;
+  const setup = {};
+  collectorSetup = setup;
+  $('collector-message').textContent = 'Checking remote collection…';
+  $('collector-notice').hidden = false;
+  $('collector-retry').hidden = true;
+  setup.promise = (async () => {
+    try {
+      const reply = await app.callServerTool({name:'ensure_collector',arguments:currentHost ? {} : {host:host.value}});
+      if (reply.isError) throw Error(reply.content?.[0]?.text || 'Could not start remote collection.');
+      if (collectorSetup === setup) $('collector-notice').hidden = true;
+    } catch (error) {
+      if (collectorSetup !== setup) return;
+      $('collector-message').textContent = error.message || 'Could not start remote collection.';
+      $('collector-retry').hidden = false;
+    }
+  })();
+  return setup.promise;
+}
+function resetCollector() {
+  collectorSetup = null;
+  $('collector-notice').hidden = true;
+}
+$('collector-retry').onclick = async () => {
+  resetCollector();
+  invalidate();
+  const token = generation;
+  await startCollector();
+  if (generation === token && active()) poll(token);
+};
 async function poll(myGeneration) {
+  if (!active() || generation !== myGeneration) return;
+  await startCollector();
   if (!active() || generation !== myGeneration) return;
   const started = Date.now();
   status('Sampling');
@@ -269,7 +303,7 @@ function changeHost() {
   if (host.value) { notice(range.value === '0' ? 'Reading the first sample…' : 'Reading remote history…'); poll(generation); }
   else { status('Select a host'); notice(''); }
 }
-host.onchange = changeHost;
+host.onchange = () => { resetCollector(); changeHost(); };
 range.onchange = changeHost;
 $('pause').onclick = () => {
   invalidate(); paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause';
@@ -284,6 +318,7 @@ function setHosts(result) {
   const name = result._meta?.currentHost;
   if (typeof name === 'string' && name) {
     if (currentHost === name) return;
+    resetCollector();
     currentHost = name;
     loadedHosts = true;
     host.replaceChildren(new Option(name,'current',true,true));
@@ -298,7 +333,7 @@ function setHosts(result) {
   host.replaceChildren(new Option('Select an SSH alias',''),...aliases.map(alias => new Option(alias,alias)));
   loadedHosts = true; host.disabled = !aliases.length;
   if (old && aliases.includes(old)) {host.value = old; return;}
-  changeHost();
+  resetCollector(); changeHost();
   if (!aliases.length) {status('No hosts'); notice('Add a named Host to ~/.ssh/config and refresh the list.');}
 }
 async function reload() {

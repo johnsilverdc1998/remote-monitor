@@ -31,7 +31,7 @@ def install():
             stage = Path(temp)
             package = stage/"plugins"/PLUGIN
             package.mkdir(parents=True)
-            for name in ["server.cjs", "dashboard.html", "monitor.svg", "agent.py", "THIRD_PARTY_NOTICES.txt"]:
+            for name in ["server.cjs", "dashboard.html", "monitor.svg", "agent.py", "ensure-collector.py", "setup-archive.sh", "THIRD_PARTY_NOTICES.txt"]:
                 shutil.copyfile(src/name, package/name)
             shutil.copytree(src/"assets", package/"assets")
             shutil.copytree(src/".codex-plugin", package/".codex-plugin")

@@ -7,6 +7,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
+import {archiveSetupProgram,ensureOverSSH} from './archive-setup.mjs';
 import { script } from './probe.mjs';
 import { createMonitor, probe } from './collector.mjs';
 import { safeAlias } from './hosts.mjs';
@@ -25,8 +26,10 @@ ${asset('agent.py')}
 REMOTE_MONITOR_PYTHON
 fi
 ${script}`;
+const setupProgram = onSshHost ? null : archiveSetupProgram(asset);
 const monitor = onSshHost ? currentHostMonitor(__dirname) : createMonitor({
-  readHistory, collect:(host,configFile) => probe(host,configFile,liveProgram)
+  readHistory, ensureCollector:(host,config) => ensureOverSSH(host,config,setupProgram),
+  collect:(host,configFile) => probe(host,configFile,liveProgram)
 });
 const icons = [{src: 'data:image/svg+xml;base64,' + Buffer.from(asset('monitor.svg')).toString('base64'), mimeType:'image/svg+xml'}];
 const server = new McpServer({name: 'remote-monitor', title:'Remote Monitor', version, icons});
@@ -43,6 +46,18 @@ registerAppTool(server, 'open_monitor', {
     return {content: text('Found '+hosts.length+' saved SSH aliases. Choose a host to start monitoring.'), _meta: {hosts}};
   } catch (error) { return failure(error); }
 });
+server.registerTool('ensure_collector', {
+  title:'Start remote collection', description:'Install or start the archive timer when the dashboard opens on this host.',
+  inputSchema:z.strictObject(targetSchema),
+  annotations:{...annotations,readOnlyHint:false},
+  _meta:{ui:{visibility:['app']},'openai/widgetAccessible':true}
+}, async ({host}) => {
+  try {
+    const result = await monitor.ensure(onSshHost ? currentHostKey : host);
+    return {structuredContent:result,content:text('Remote collection is active.')};
+  } catch (error) { return failure(error); }
+});
+
 server.registerTool('sample_host', {
   title: 'Read host metrics', description: 'Read one Linux CPU, mounted filesystems, memory, swap and network sample.',
   inputSchema: z.strictObject(targetSchema), annotations,

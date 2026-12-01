@@ -21,6 +21,7 @@ test('interactive panel renders, handles late results, retries, pauses and fits 
     window.calls = [];
     window.historyCalls = [];
     window.count = 0;
+    window.collectorCalls = [];
     window.failNext = false;
     const aliases = ['dev-eu-01','build-02'];
     const list = {content:[],_meta:{hosts:aliases}};
@@ -49,6 +50,19 @@ test('interactive panel renders, handles late results, retries, pauses and fits 
       if (data.method !== 'tools/call') return;
       if (data.params.name === 'open_monitor') return reply(list);
       const host = data.params.arguments.host;
+      if (data.params.name === 'ensure_collector') {
+        window.collectorCalls.push(data.params.arguments);
+        if (window.failSetup) {
+          window.failSetup = false;
+          return reply({isError:true,content:[{type:'text',text:'Offline collection needs a persistent user manager.'}]});
+        }
+        if (window.holdSetup) {
+          window.holdSetup = false;
+          window.finishSetup = () => reply({structuredContent:{state:'installed',scope:'user'}});
+          return;
+        }
+        return reply({structuredContent:{state:'running',scope:'system'}});
+      }
       if (data.params.name === 'host_history') {
         window.historyCalls.push([host,data.params.arguments.hours]);
         const cap = (total,percent)=>({total,used:Math.round(total*percent/100),percent});
@@ -105,7 +119,13 @@ test('interactive panel renders, handles late results, retries, pauses and fits 
   await toggle.click();
   const range = frame.locator('#range');
   assert.equal(await range.inputValue(),'1');
+  assert.deepEqual(await page.evaluate(()=>window.collectorCalls),[]);
+  await page.evaluate(()=>{window.holdSetup=true;});
   await host.selectOption('dev-eu-01');
+  await frame.getByText('Checking remote collection…',{exact:true}).waitFor();
+  await page.waitForFunction(()=>typeof window.finishSetup==='function');
+  assert.deepEqual(await page.evaluate(()=>window.historyCalls),[]);
+  await page.evaluate(()=>window.finishSetup());
   await frame.getByText('Remote history',{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.historyCalls),[['dev-eu-01',1]]);
   assert.deepEqual(await page.evaluate(()=>window.calls),[]);
@@ -256,13 +276,17 @@ test('interactive panel renders, handles late results, retries, pauses and fits 
   await page.clock.fastForward(60_010);
   assert.equal(await page.evaluate(()=>window.calls.length),liveCalls);
 
-  await page.evaluate(()=>window.openSshConversation());
+  await page.evaluate(()=>{window.failSetup=true;window.collectorCalls=[];window.openSshConversation();});
   await frame.getByRole('heading',{name:'Remote Monitor · ssh-project-host',exact:true}).waitFor();
   await frame.getByText('77%',{exact:true}).waitFor();
   assert.ok(await frame.locator('#charts').isVisible());
   assert.equal(await range.inputValue(),'1');
   assert.ok(await page.evaluate(()=>window.historyCalls.length===1 &&
     window.historyCalls[0][0]===undefined && window.historyCalls[0][1]===1));
+  assert.deepEqual(await page.evaluate(()=>window.collectorCalls),[{}]);
+  await frame.getByText('Offline collection needs a persistent user manager.').waitFor();
+  await frame.getByRole('button',{name:'Retry',exact:true}).click();
+  await frame.locator('#collector-notice').waitFor({state:'hidden'});
   await toggle.click();
   assert.ok(await host.isHidden());
   assert.ok(await frame.locator('#reload').isHidden());
@@ -270,6 +294,7 @@ test('interactive panel renders, handles late results, retries, pauses and fits 
   await frame.locator('#status').filter({hasText:/^Live$/}).waitFor();
   assert.ok(await page.evaluate(()=>window.calls.length===1 && window.calls[0]===undefined));
 
+  assert.deepEqual(await page.evaluate(()=>window.collectorCalls),[{},{}]);
   assert.deepEqual(errors,[]);
 });
 

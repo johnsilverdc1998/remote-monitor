@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 
 DB = Path("/var/lib/remote-monitor-archive/history.sqlite3")
+SYSTEM_AGENT = Path("/usr/local/lib/remote-monitor-archive/agent.py")
 MINUTE = 60_000
 WEEK = 7 * 24 * 60
 SCHEMA = """
@@ -226,10 +227,16 @@ def import_legacy(db, points, now):
 
 def main(args):
     os.umask(0o077)
+    database = DB
+    read_archive = args and args[0] in ("read","import-legacy")
+    if args == ["user-record"] or (read_archive and not SYSTEM_AGENT.is_file() and not DB.is_file()):
+        database = Path.home()/".local/share/remote-monitor/collector/history.sqlite3"
+    if args == ["user-record"]:
+        args = ["record"]
     now = time.time_ns() // 1_000_000
     if len(args) == 2 and args[0] == "read" and args[1] in ("1","24","168"):
-        if DB.exists():
-            with closing(sqlite3.connect(DB.as_uri()+"?mode=ro", uri=True, timeout=5)) as db:
+        if database.exists():
+            with closing(sqlite3.connect(database.as_uri()+"?mode=ro", uri=True, timeout=5)) as db:
                 db.execute("BEGIN")
                 result = history(db, int(args[1]), now)
         else:
@@ -243,15 +250,15 @@ def main(args):
         print(compact(sample))
     elif args == ["record"]:
         sample, counters = snapshot(now)
-        with closing(sqlite3.connect(DB, timeout=8)) as db, db:
+        with closing(sqlite3.connect(database, timeout=8)) as db, db:
             db.executescript(SCHEMA)
             record(db, now, sample, counters)
     elif args == ["import-legacy"]:
-        with closing(sqlite3.connect(DB.as_uri()+"?mode=rw", uri=True, timeout=8)) as db, db:
+        with closing(sqlite3.connect(database.as_uri()+"?mode=rw", uri=True, timeout=8)) as db, db:
             count = import_legacy(db, json.load(sys.stdin), now)
         print(count)
     else:
-        raise SystemExit("usage: agent.py live | record | read 1|24|168 | import-legacy")
+        raise SystemExit("usage: agent.py live | record | user-record | read 1|24|168 | import-legacy")
 
 
 if __name__ == "__main__":

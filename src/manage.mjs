@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {runSSH, savedHosts} from './collector.mjs';
+import {archiveSetupProgram,ensureOverSSH} from './archive-setup.mjs';
 import {safeAlias} from './hosts.mjs';
 
 const configFile = process.env.REMOTE_MONITOR_SSH_CONFIG;
@@ -31,7 +32,7 @@ async function main() {
     try {
       let program;
       if (action === 'install-panel') {
-        const files = ['install-panel.py','refresh-panel.cjs','server.cjs','dashboard.html','agent.py','monitor.svg',
+        const files = ['ensure-collector.py','setup-archive.sh','install-panel.py','refresh-panel.cjs','server.cjs','dashboard.html','agent.py','monitor.svg',
           'THIRD_PARTY_NOTICES.txt','.codex-plugin/plugin.json','assets'];
         const archive = execFileSync('tar',['-czf','-','-C',__dirname,...files],{maxBuffer:4*1024*1024});
         program = `set -eu
@@ -45,18 +46,15 @@ tar -xzf "$stage/panel.tar.gz" -C "$stage" --no-same-owner
 /usr/bin/python3 -I "$stage/install-panel.py"
 `;
       } else if (action === 'install') {
-        program = `set -eu
-umask 077
-stage=$(mktemp -d)
-trap 'rm -r -- "$stage"' EXIT
-base64 -d > "$stage/agent.py" <<'AGENT'
-${encode(asset('agent.py'))}
-AGENT
-${asset('setup-archive.sh')}`;
+        await ensureOverSSH(host,configFile,archiveSetupProgram(asset,true));
+        console.log('Host '+(index+1)+' · Remote archive timer enabled');
+        continue;
       } else {
         const json = execFileSync('python3',['-I','-c',legacyReader,host],{maxBuffer:16*1024*1024,encoding:'utf8'});
         // The payload contains only this host's previously recorded metrics.
-        program = `exec /usr/bin/python3 -I /usr/local/lib/remote-monitor-archive/agent.py import-legacy <<'SAMPLES'
+        program = `agent=/usr/local/lib/remote-monitor-archive/agent.py
+[ -f "$agent" ] || agent="$HOME/.local/share/remote-monitor/collector/agent.py"
+exec /usr/bin/python3 -I "$agent" import-legacy <<'SAMPLES'
 ${json.trim()}
 SAMPLES
 `;
@@ -66,7 +64,7 @@ SAMPLES
       const panelStatus = receipt.trim()==='active' ? 'SSH conversation panel installed and refreshed in the running app server'
         : receipt.trim()==='deferred' ? 'SSH conversation panel installed. Open a new conversation in the SSH project to load it.'
         : 'SSH conversation panel installed';
-      const status = {'install':'Remote archive timer enabled', 'install-panel':panelStatus,
+      const status = {'install-panel':panelStatus,
         'import-legacy':receipt.trim()+' legacy samples verified'};
       console.log('Host '+(index+1)+' · '+status[action]);
     } catch (error) {

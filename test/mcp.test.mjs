@@ -20,7 +20,11 @@ case " $* " in
   *" denied "*) echo 'Permission denied. hidden-diagnostic' >&2; exit 255;;
   *" unknown "*) echo 'Host key verification failed. hidden-diagnostic' >&2; exit 255;;
 esac
-sed "s|/usr/local/lib/remote-monitor-archive/agent.py|$HARNESS/agent.py|g" | sh -s
+program=$(cat)
+case "$program" in
+  *'ensure-collector.py'*) echo '{"scope":"user","state":"installed"}'; exit 0;;
+esac
+printf '%s' "$program" | sed "s|/usr/local/lib/remote-monitor-archive/agent.py|$HARNESS/agent.py|g" | sh -s
 `,{mode:0o700});
   const capture = path.join(tmp,'arguments');
   const pluginDir = path.resolve('plugins/remote-monitor');
@@ -59,6 +63,10 @@ a.main(sys.argv[1:])
   const sample = host => client.callTool({name:'sample_host',arguments:{host}});
   assert.equal((await sample('unlisted')).isError,true);
   await assert.rejects(readFile(capture),{code:'ENOENT'});
+  assert.equal((await client.callTool({name:'ensure_collector',arguments:{host:'unlisted'}})).isError,true);
+  await assert.rejects(readFile(capture),{code:'ENOENT'});
+  const installed = await client.callTool({name:'ensure_collector',arguments:{host:'sample'}});
+  assert.deepEqual(installed.structuredContent,{scope:'user',state:'installed'});
   const past = await client.callTool({name:'host_history',arguments:{host:'sample',hours:24}});
   assert.deepEqual(past._meta.history.points,[]);
   assert.equal(past.structuredContent.configured,false);
@@ -93,6 +101,7 @@ test('SSH conversation panel binds all calls to its own executor',async t => {
   const agent = (await readFile(path.join(pkg,'agent.py'),'utf8')).replace(
     'Path("/var/lib/remote-monitor-archive/history.sqlite3")','Path(__file__).with_name("fixture.sqlite3")');
   await writeFile(path.join(tmp,'agent.py'),agent);
+  await writeFile(path.join(tmp,'ensure-collector.py'),`print('{"state":"running","scope":"system"}')`);
   execFileSync('python3',['-BI',path.join(tmp,'agent.py'),'record']);
   const trap = path.join(tmp,'unexpected-ssh');
   await writeFile(path.join(tmp,'ssh'),'#!/bin/sh\ntouch "$TRAP"\nexit 1\n',{mode:0o700});
@@ -106,6 +115,11 @@ test('SSH conversation panel binds all calls to its own executor',async t => {
   assert.deepEqual(opener._meta['openai/ui'].entrypoints,[{type:'thread'}]);
   const call=(name,args={})=>client.callTool({name,arguments:args});
   assert.deepEqual((await call('open_monitor'))._meta,{currentHost:os.hostname()});
+  const setup=tools.find(tool=>tool.name==='ensure_collector');
+  assert.deepEqual(setup._meta.ui.visibility,['app']);
+  assert.equal(setup.annotations.readOnlyHint,false);
+  assert.deepEqual((await call('ensure_collector')).structuredContent,{state:'running',scope:'system'});
+  assert.ok((await call('ensure_collector',{host:'elsewhere'})).isError);
   const archive=(await call('host_history',{hours:1}))._meta.history;
   assert.ok(archive.configured && archive.lastSuccess.memory.total > 0);
   assert.equal(archive.coverage.length,60);

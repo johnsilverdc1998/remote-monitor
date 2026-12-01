@@ -22,6 +22,7 @@ function connectionError(error, diagnostic) {
     return new Error('SSH disconnected or the host is temporarily unreachable.');
   if (error.code === 65) return new Error('This probe requires a Linux target with /proc.');
   if (error.code === 73) return new Error('The remote panel needs Node.js 22 or later on the remote PATH.');
+  if (error.code === 75) return new Error('Remote archiving requires Python 3 with SQLite on the selected host.');
   if (error.code === 74) return new Error('The remote panel needs Codex installed for this SSH account.');
   return new Error('SSH probe failed. Check connectivity, SSH configuration and remote utilities.');
 }
@@ -53,11 +54,11 @@ export async function savedHosts(configFile) {
 }
 
 export function createMonitor({configFile = process.env.REMOTE_MONITOR_SSH_CONFIG, collect = probe,
-  listHosts = savedHosts, readHistory} = {}) {
+  listHosts = savedHosts, readHistory, ensureCollector} = {}) {
   const pending = new Map();
   const recent = new Map();
   const hosts = () => listHosts(configFile);
-  async function request(host, key, load) {
+  async function request(host, key, load, cache = true) {
     if (!safeAlias.test(host) || !(await hosts()).includes(host)) throw new Error('Choose a saved SSH host alias.');
     const now = Date.now();
     for (const [alias, entry] of recent) if (now >= entry.until) recent.delete(alias);
@@ -69,15 +70,16 @@ export function createMonitor({configFile = process.env.REMOTE_MONITOR_SSH_CONFI
     if (pending.has(key)) return pending.get(key);
     if (pending.size >= 3) throw new Error('Three probes are already running. Try again shortly.');
     const task = load().then(value => {
-      recent.set(key, {value, until: Date.now()+4000});
+      if (cache) recent.set(key, {value, until: Date.now()+4000});
       return value;
     }, error => {
-      recent.set(key, {error, until: Date.now()+5000});
+      if (cache) recent.set(key, {error, until: Date.now()+5000});
       throw error;
     }).finally(() => pending.delete(key));
     pending.set(key, task);
     return task;
   }
-  return {hosts, sample: host => request(host, host, () => collect(host, configFile)),
+  return {hosts, ensure:host => request(host, host+'/collector', () => ensureCollector(host,configFile), false),
+    sample: host => request(host, host, () => collect(host, configFile)),
     history: (host, hours) => request(host, host + '/' + hours, () => readHistory(host, configFile, hours))};
 }
