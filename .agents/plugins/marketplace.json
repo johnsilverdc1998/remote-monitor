@@ -1,0 +1,10 @@
+{
+  "name": "local-ssh-tools",
+  "interface": { "displayName": "Local SSH Tools" },
+  "plugins": [{
+    "name": "remote-monitor",
+    "source": {"source": "local", "path": "./plugins/remote-monitor"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Developer Tools"
+  }]
+}

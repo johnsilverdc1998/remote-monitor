@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remote Monitor</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #000;
+  --ink: #bbb;
+  --bright: #eee;
+  --muted: #999;
+  --grid: #262626;
+  --edge: #4f4f4f;
+  --rx: #a8ff60;
+  --tx: #c6c5fe;
+  --cpu: #96cbfe;
+  --memory: #ceffac;
+  --disk: #ffffb6;
+  --swap: #dfdffe;
+  font: 14px/1.4 Inter, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+[hidden] { display: none !important; }
+main {
+  display: flex; flex-direction: column;
+  height: var(--panel-height, max(455px, 100dvh)); padding: 0 clamp(8px, 1vw, 14px) 8px;
+  overflow: auto;
+}
+main:has(#charts[hidden]) { height: auto; }
+header, .heading, .setting-actions, .settings-meta { display: flex; align-items: baseline; gap: 10px; }
+header { flex: none; justify-content: space-between; align-items: center; min-height: 39px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 16px; font-weight: 550; color: var(--bright); overflow-wrap: anywhere; }
+h2 { font-size: 13px; font-weight: 500; }
+button, select { font: inherit; border-radius: 0; color: var(--ink); background: var(--bg); }
+button { cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button:enabled:hover { color: white; }
+button:focus-visible, select:focus-visible { outline: 1px solid #ffa560; outline-offset: 2px; }
+#settings-toggle { border: 0; padding: 6px 0 6px 10px; color: var(--ink); }
+#settings-toggle[aria-expanded=true] { text-decoration: underline; text-underline-offset: 4px; }
+#settings-panel { flex: none; padding: 7px 0 12px; border-bottom: 1px solid var(--edge); margin-bottom: 6px; }
+.fields { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+.fields label { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
+.fields label:first-child { flex: 1 1 10rem; min-width: 0; }
+.fields select, .setting-actions button { min-width: 0; min-height: 32px; border: 1px solid var(--edge); padding: 3px 8px; font-size: 13px; }
+.setting-actions, .settings-meta { flex-wrap: wrap; }
+.settings-meta { margin-top: 8px; color: var(--muted); font-size: 12px; }
+#notice { color: var(--ink); font-size: 12px; margin-bottom: 6px; }
+#charts {
+  flex: 1 0 auto; display: grid; min-height: 365px;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  grid-template-rows: repeat(var(--rows,2),minmax(90px,1fr)) minmax(145px,1.55fr);
+  gap: 8px clamp(12px, 1.6vw, 24px);
+}
+.network, .metric { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.metric:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; }
+.metric h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reading { white-space: nowrap; }
+.network { grid-column: 1 / -1; }
+.heading { flex: none; justify-content: space-between; min-height: 24px; }
+.heading h2 { color: var(--ink); }
+.legend, .rate { display: inline-flex; align-items: baseline; }
+.legend { gap: 12px; }
+.rate { gap: 4px; white-space: nowrap; font-size: 12px; }
+.rate:first-child { color: var(--rx); }
+.rate:last-child { color: var(--tx); }
+b, small, .axis, .settings-meta { font-variant-numeric: tabular-nums; }
+b { font-weight: 500; }
+.metric b { font-size: 13px; color: var(--bright); }
+.reading { display: flex; align-items: baseline; gap: 8px; }
+.reading small, .axis { color: var(--muted); font-size: 11px; }
+.plot { flex: 1; min-height: 0; display: grid; grid-template-columns: max-content minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; gap: 3px 8px; }
+.y-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
+.x-axis { grid-column: 2; display: flex; justify-content: space-between; }
+.trace { position: relative; min-width: 0; min-height: 0; }
+.metric .trace { flex: 1; }
+canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-color: var(--grid); }
+#chart-tip, #chart-marker { position: fixed; z-index: 4; pointer-events: none; }
+#chart-tip { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px; width: max-content;
+  max-width: min(270px,calc(100vw - 8px)); padding: 8px 10px; background: #101010;
+  border: 1px solid #555; font-size: 12px; overflow-wrap: anywhere; }
+#chart-tip strong { color: var(--series); font-weight: 550; }
+#chart-tip output { color: var(--bright); font-variant-numeric: tabular-nums; }
+#chart-tip time, #chart-tip span { grid-column: 1 / -1; color: var(--muted); }
+#chart-marker { height: 8px; width: 8px; transform: translate(-50%,-50%); border: 2px solid; background: #050505; }
+canvas:focus-visible { outline: 1px solid var(--edge); }
+@media (max-width: 560px) {
+  #charts { grid-template-columns: minmax(0,1fr); grid-template-rows: repeat(var(--cards,4),minmax(57px,1fr)) minmax(108px,1.65fr); gap: 5px; }
+  .heading { min-height: 21px; }
+  .reading { gap: 5px; }
+  .legend { gap: 7px; }
+  .plot { column-gap: 5px; }
+  .x-axis span:nth-child(2) { display: none; }
+}
+@media (max-width: 350px) { .network .heading { flex-wrap: wrap; gap: 3px 6px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Remote Monitor</h1>
+    <button id="settings-toggle" aria-expanded="false" aria-controls="settings-panel">Settings</button>
+  </header>
+  <section id="settings-panel" aria-label="Monitor settings" hidden>
+    <div class="fields">
+      <label>Host<select id="host" disabled><option value="">Select an SSH alias</option></select></label>
+      <label>Time range<select id="range"><option value="0">Live</option><option value="1" selected>Last hour</option><option value="24">Last 24 hours</option><option value="168">Last 7 days</option></select></label>
+      <div class="setting-actions">
+        <button id="reload" disabled>Refresh hosts</button>
+        <button id="pause" disabled>Pause</button>
+        <button id="expand" hidden>Fullscreen</button>
+      </div>
+    </div>
+    <div class="settings-meta"><span id="status" role="status">Connecting</span><span id="interval">Archived every minute</span><span id="updated"></span></div>
+  </section>
+  <p id="notice" role="status" hidden></p>
+  <div id="charts" hidden>
+    <section class="network">
+      <div class="heading"><h2 title="All non-loopback interfaces">Network</h2>
+        <div class="legend">
+          <span class="rate" title="Receive (solid line)">Rx <b id="rx">—</b><small id="rx-unit"></small></span>
+          <span class="rate" title="Send (dashed line)">Tx <b id="tx">—</b><small id="tx-unit"></small></span>
+        </div>
+      </div>
+      <div class="plot">
+        <div class="y-axis axis"><span id="top-tick">—</span><span id="mid-tick"></span><span>0</span></div>
+        <div class="trace"><canvas id="network" tabindex="0" role="img" aria-label="Network throughput, solid for receive and dashed for send"></canvas></div>
+        <div class="x-axis axis"><span id="start">—</span><span id="middle"></span><span id="end">—</span></div>
+      </div>
+    </section>
+  </div>
+</main>
+<div id="chart-marker" hidden></div>
+<div id="chart-tip" role="tooltip" hidden><strong></strong><output></output><time></time><span></span></div>
+<script>/* BUNDLE */</script>
+</body></html>

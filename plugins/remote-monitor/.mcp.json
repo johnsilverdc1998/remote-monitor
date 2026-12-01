@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "remote-monitor": {
+      "command": "node",
+      "args": [
+        "./server.cjs"
+      ],
+      "env_vars": [
+        "SSH_AUTH_SOCK"
+      ],
+      "cwd": "."
+    }
+  }
+}

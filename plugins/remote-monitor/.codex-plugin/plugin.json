@@ -1,0 +1,26 @@
+{
+  "name": "remote-monitor",
+  "version": "1.0.0",
+  "description": "Monitor saved SSH hosts through a read-only Linux metrics dashboard.",
+  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "Remote Monitor",
+    "shortDescription": "View live and archived Linux metrics over SSH.",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read"
+    ],
+    "brandColor": "#147766",
+    "screenshots": [
+      "./assets/preview.png",
+      "./assets/preview-narrow.png"
+    ],
+    "logo": "./monitor.svg",
+    "composerIcon": "./monitor.svg",
+    "defaultPrompt": [
+      "Open Remote Monitor"
+    ]
+  }
+}
